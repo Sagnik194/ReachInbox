@@ -186,6 +186,12 @@ describe("Email delivery processor", () => {
     ).resolves.toBeUndefined();
 
     expect(getFinalStatus()).toBe("FAILED");
+    expect(mocks.deliveryAttemptCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        status: "FAILED",
+        errorMessage: "Recipient mailbox unavailable",
+      }),
+    });
   });
 
   it("moves ambiguous SMTP outcomes to DELIVERY_UNKNOWN without retry", async () => {

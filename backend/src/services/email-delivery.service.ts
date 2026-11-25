@@ -307,7 +307,7 @@ export async function processEmailDelivery(
               outcome === "UNKNOWN"
                 ? "UNKNOWN"
                 : "FAILED",
-            error: message,
+            errorMessage: message,
           },
         });
 
