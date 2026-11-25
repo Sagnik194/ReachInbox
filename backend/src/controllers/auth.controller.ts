@@ -18,7 +18,10 @@ const isProduction = env.NODE_ENV === "production";
 const cookieBaseOptions = {
   httpOnly: true,
   secure: isProduction,
-  sameSite: "lax" as const,
+  // The frontend and API use separate Render hostnames, so production API
+  // requests are cross-site and require SameSite=None. Secure is enabled in
+  // production above; local development can continue using Lax cookies.
+  sameSite: isProduction ? ("none" as const) : ("lax" as const),
   path: "/",
 };
 
