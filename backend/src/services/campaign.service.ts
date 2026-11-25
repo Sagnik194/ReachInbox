@@ -285,8 +285,7 @@ export async function createCampaign(
       {
         maxWait: 10_000,
         timeout: 30_000,
-        isolationLevel:
-          Prisma.TransactionIsolationLevel.Serializable,
+        // Use the database default isolation level; TiDB rejects SERIALIZABLE.
       },
     );
   } catch (error) {
