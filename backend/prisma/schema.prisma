@@ -1,0 +1,265 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum OAuthProvider {
+  GOOGLE
+}
+
+enum SenderStatus {
+  ACTIVE
+  PAUSED
+  DISCONNECTED
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  PROCESSING
+  COMPLETED
+  PARTIALLY_COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum EmailStatus {
+  SCHEDULED
+  QUEUED
+  PROCESSING
+  SENT
+  FAILED
+  RETRYING
+  CANCELLED
+  DELIVERY_UNKNOWN
+}
+
+enum DeliveryStatus {
+  SUCCESS
+  FAILED
+  UNKNOWN
+}
+
+// ============================================================
+// USER
+// ============================================================
+
+model User {
+  id            String   @id @default(cuid()) @db.VarChar(30)
+  name          String   @db.VarChar(150)
+  email         String   @unique @db.VarChar(254)
+  avatarUrl     String?  @db.VarChar(2048)
+  emailVerified Boolean  @default(false)
+  createdAt     DateTime @default(now()) @db.DateTime(3)
+  updatedAt     DateTime @updatedAt @db.DateTime(3)
+
+  oauthAccounts   OAuthAccount[]
+  senders         Sender[]
+  campaigns       EmailCampaign[]
+  slackConnection SlackConnection?
+  idempotencyKeys IdempotencyKey[]
+  sessions        AuthSession[]
+
+  @@index([createdAt])
+}
+
+// ============================================================
+// OAUTH ACCOUNT
+// ============================================================
+
+model OAuthAccount {
+  id                String        @id @default(cuid()) @db.VarChar(30)
+  userId            String        @db.VarChar(30)
+  provider          OAuthProvider
+  providerAccountId String        @db.VarChar(191)
+  createdAt         DateTime      @default(now()) @db.DateTime(3)
+  updatedAt         DateTime      @updatedAt @db.DateTime(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+// ============================================================
+// SENDER
+// ============================================================
+
+model Sender {
+  id                    String       @id @default(cuid()) @db.VarChar(30)
+  userId                String       @db.VarChar(30)
+  name                  String       @db.VarChar(150)
+  email                 String       @db.VarChar(254)
+  status                SenderStatus @default(ACTIVE)
+  smtpHost              String       @db.VarChar(255)
+  smtpPort              Int
+  smtpUsername          String       @db.VarChar(254)
+  encryptedSmtpPassword String       @db.Text
+  useTls                Boolean      @default(true)
+  minDelayMs            Int          @default(1000)
+  hourlyLimit           Int          @default(100)
+  createdAt             DateTime     @default(now()) @db.DateTime(3)
+  updatedAt             DateTime     @updatedAt @db.DateTime(3)
+
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaigns EmailCampaign[]
+
+  @@unique([userId, email])
+  @@index([userId, status])
+}
+
+// ============================================================
+// EMAIL CAMPAIGN
+// ============================================================
+
+model EmailCampaign {
+  id          String         @id @default(cuid()) @db.VarChar(30)
+  userId      String         @db.VarChar(30)
+  senderId    String         @db.VarChar(30)
+  name        String         @db.VarChar(191)
+  subject     String         @db.VarChar(998)
+  body        String         @db.LongText
+  status      CampaignStatus @default(DRAFT)
+  scheduledAt DateTime?      @db.DateTime(3)
+  createdAt   DateTime       @default(now()) @db.DateTime(3)
+  updatedAt   DateTime       @updatedAt @db.DateTime(3)
+
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sender     Sender           @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  recipients ScheduledEmail[]
+
+  @@index([userId, status, createdAt])
+  @@index([senderId, scheduledAt])
+}
+
+// ============================================================
+// SCHEDULED EMAIL
+// ============================================================
+
+model ScheduledEmail {
+  id                  String      @id @default(cuid()) @db.VarChar(30)
+  campaignId          String      @db.VarChar(30)
+  recipientEmail      String      @db.VarChar(254)
+  subject             String      @db.VarChar(998)
+  body                String      @db.LongText
+  scheduledAt         DateTime    @db.DateTime(3)
+  sentAt              DateTime?   @db.DateTime(3)
+  status              EmailStatus @default(SCHEDULED)
+  queueJobId          String?     @unique @db.VarChar(191)
+  idempotencyKey      String      @db.VarChar(191)
+  lastError           String?     @db.Text
+  attemptCount        Int         @default(0)
+  processingToken     String?     @db.VarChar(64)
+  processingStartedAt DateTime?   @db.DateTime(3)
+  createdAt           DateTime    @default(now()) @db.DateTime(3)
+  updatedAt           DateTime    @updatedAt @db.DateTime(3)
+
+  campaign         EmailCampaign     @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  deliveryAttempts DeliveryAttempt[]
+
+  @@unique([campaignId, recipientEmail])
+  @@unique([campaignId, idempotencyKey])
+  @@index([status, scheduledAt])
+  @@index([recipientEmail, status])
+  @@index([campaignId, status])
+}
+
+// ============================================================
+// DELIVERY ATTEMPT
+// ============================================================
+
+model DeliveryAttempt {
+  id                String         @id @default(cuid()) @db.VarChar(30)
+  scheduledEmailId  String         @db.VarChar(30)
+  attemptNumber     Int
+  status            DeliveryStatus
+  providerMessageId String?        @db.VarChar(255)
+  errorMessage      String?        @db.Text
+  attemptedAt       DateTime       @default(now()) @db.DateTime(3)
+
+  scheduledEmail ScheduledEmail @relation(fields: [scheduledEmailId], references: [id], onDelete: Cascade)
+
+  @@unique([scheduledEmailId, attemptNumber])
+  @@index([status, attemptedAt])
+}
+
+// ============================================================
+// SLACK CONNECTION
+// ============================================================
+
+model SlackConnection {
+  id                   String    @id @default(cuid()) @db.VarChar(30)
+  userId               String    @unique @db.VarChar(30)
+  teamId               String    @db.VarChar(100)
+  teamName             String    @db.VarChar(191)
+  encryptedAccessToken String    @db.Text
+
+  // Selected notification destination
+  channelId            String?   @db.VarChar(100)
+  channelName          String?   @db.VarChar(191)
+
+  connectedAt          DateTime  @default(now()) @db.DateTime(3)
+  disconnectedAt       DateTime? @db.DateTime(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ============================================================
+// IDEMPOTENCY KEY
+// ============================================================
+
+model IdempotencyKey {
+  id          String    @id @default(cuid()) @db.VarChar(30)
+  userId      String    @db.VarChar(30)
+  key         String    @db.VarChar(191)
+  requestHash String    @db.Char(64)
+  resourceId  String?   @db.VarChar(30)
+  createdAt   DateTime  @default(now()) @db.DateTime(3)
+  expiresAt   DateTime? @db.DateTime(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@index([expiresAt])
+}
+
+// ============================================================
+// AUTH SESSION
+// ============================================================
+
+model AuthSession {
+  id        String    @id @default(cuid()) @db.VarChar(30)
+  userId    String    @db.VarChar(30)
+  tokenHash String    @unique @db.Char(64)
+  expiresAt DateTime  @db.DateTime(3)
+  revokedAt DateTime? @db.DateTime(3)
+  createdAt DateTime  @default(now()) @db.DateTime(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}
+
+// ============================================================
+// SYSTEM LOCK
+// ============================================================
+
+model SystemLock {
+  name      String   @id @db.VarChar(100)
+  lockedBy  String   @db.VarChar(100)
+  expiresAt DateTime @db.DateTime(3)
+  createdAt DateTime @default(now()) @db.DateTime(3)
+  updatedAt DateTime @updatedAt @db.DateTime(3)
+
+  @@index([expiresAt])
+}

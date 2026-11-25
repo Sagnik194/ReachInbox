@@ -1,0 +1,142 @@
+
+import type { Request, Response, NextFunction } from "express";
+import { randomBytes, timingSafeEqual } from "node:crypto";
+
+import { env } from "../config/env.js";
+import { generateGoogleAuthUrl } from "../config/google-oauth.js";
+import {
+  authenticateGoogleCode,
+  revokeSession,
+} from "../services/auth.service.js";
+import { AppError } from "../utils/app-error.js";
+
+const SESSION_COOKIE = "reachinbox_session";
+const OAUTH_STATE_COOKIE = "reachinbox_oauth_state";
+
+const isProduction = env.NODE_ENV === "production";
+
+const cookieBaseOptions = {
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: "lax" as const,
+  path: "/",
+};
+
+export function googleLogin(
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
+  try {
+    const state = randomBytes(32).toString("base64url");
+
+    res.cookie(OAUTH_STATE_COOKIE, state, {
+      ...cookieBaseOptions,
+      maxAge: 10 * 60 * 1000,
+    });
+
+    res.redirect(generateGoogleAuthUrl(state));
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function googleCallback(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const { code, state, error } = req.query;
+
+    if (error) {
+      throw new AppError("Google authentication was cancelled", 401);
+    }
+
+    if (
+      typeof code !== "string" ||
+      typeof state !== "string"
+    ) {
+      throw new AppError("Invalid Google OAuth callback", 400);
+    }
+
+    const storedState = req.cookies?.[OAUTH_STATE_COOKIE];
+
+    if (
+      typeof storedState !== "string" ||
+      storedState.length !== state.length ||
+      !timingSafeEqual(
+        Buffer.from(storedState),
+        Buffer.from(state),
+      )
+    ) {
+      throw new AppError("Invalid OAuth state", 403);
+    }
+
+    res.clearCookie(OAUTH_STATE_COOKIE, cookieBaseOptions);
+
+    const { session } = await authenticateGoogleCode(code);
+
+    res.cookie(SESSION_COOKIE, session.rawToken, {
+      ...cookieBaseOptions,
+      maxAge: session.expiresAt.getTime() - Date.now(),
+    });
+
+    res.redirect(`${env.FRONTEND_URL}/dashboard`);
+  } catch (error) {
+    res.clearCookie(OAUTH_STATE_COOKIE, cookieBaseOptions);
+    next(error);
+  }
+}
+
+export async function logout(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const sessionToken = req.cookies?.[SESSION_COOKIE];
+
+    if (typeof sessionToken === "string") {
+      await revokeSession(sessionToken);
+    }
+
+    res.clearCookie(SESSION_COOKIE, cookieBaseOptions);
+
+    res.status(200).json({
+      success: true,
+      message: "Logged out successfully",
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export function getCurrentUser(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
+  try {
+    const user = (req as Request & {
+      user?: {
+        id: string;
+        name: string;
+        email: string;
+        avatarUrl: string | null;
+        emailVerified: boolean;
+      };
+    }).user;
+
+    if (!user) {
+      throw new AppError("Authentication required", 401);
+    }
+
+    res.status(200).json({
+      success: true,
+      data: { user },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
