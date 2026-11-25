@@ -11,6 +11,7 @@ process.env.ELASTICSEARCH_NODE = "https://example.invalid";
 process.env.ELASTICSEARCH_API_KEY = "test-key";
 process.env.JWT_SECRET = "test-only-secret-that-is-longer-than-thirty-two-characters";
 process.env.SMTP_ENCRYPTION_KEY = "a".repeat(64);
+process.env.RESEND_API_KEY = "test-resend-key";
 process.env.REDIS_HOST = "127.0.0.1";
 process.env.REDIS_PORT = "6379";
 process.env.REDIS_USERNAME = "default";

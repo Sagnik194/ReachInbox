@@ -2,6 +2,7 @@
 import { Prisma, SenderStatus } from "@prisma/client";
 
 import { prisma } from "../config/database.js";
+import { env } from "../config/env.js";
 import { encryptSecret, decryptSecret } from "../utils/encryption.js";
 import { AppError } from "../utils/app-error.js";
 import {
@@ -115,12 +116,14 @@ export async function createSender(
     );
   }
 
-  const verification = await verifySmtpConnection(
-    buildSmtpConfig(input),
-  );
+  if (env.EMAIL_DELIVERY_PROVIDER === "smtp") {
+    const verification = await verifySmtpConnection(
+      buildSmtpConfig(input),
+    );
 
-  if (!verification.success) {
-    throw new AppError(verification.message, 400);
+    if (!verification.success) {
+      throw new AppError(verification.message, 400);
+    }
   }
 
   try {
@@ -210,7 +213,10 @@ export async function updateSender(
     input.smtpPassword !== undefined ||
     input.useTls !== undefined;
 
-  if (smtpSettingsChanged) {
+  if (
+    smtpSettingsChanged &&
+    env.EMAIL_DELIVERY_PROVIDER === "smtp"
+  ) {
     const verification = await verifySmtpConnection(nextSmtpConfig);
 
     if (!verification.success) {

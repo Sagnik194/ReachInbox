@@ -3,15 +3,17 @@ import { randomUUID } from "node:crypto";
 import { DelayedError, type Job } from "bullmq";
 
 import { prisma } from "../config/database.js";
+import { env } from "../config/env.js";
 import { logger } from "../utils/logger.js";
 import { decryptSecret } from "../utils/encryption.js";
 import { reserveSenderSlot } from "./rate-limiter.service.js";
 import { notifySlackHourlyLimitReached } from "./slack-api.service.js";
 import { syncEmailToSearch } from "./email-search-sync.service.js";
 import {
+  EmailDeliveryError,
   sendSmtpEmail,
-  SmtpDeliveryError,
 } from "./smtp.service.js";
+import { sendResendEmail } from "./resend.service.js";
 import type { EmailDeliveryJobData } from "../queues/email.queue.js";
 
 export async function processEmailDelivery(
@@ -78,10 +80,12 @@ export async function processEmailDelivery(
     return;
   }
 
-  // Decrypt credentials before reserving a slot or claiming the email.
-  const smtpPassword = decryptSecret(
-    sender.encryptedSmtpPassword,
-  );
+  // Decrypt SMTP credentials before claiming the email. Resend uses its
+  // server-side API key and the sender address must be verified by that account.
+  const smtpPassword =
+    env.EMAIL_DELIVERY_PROVIDER === "smtp"
+      ? decryptSecret(sender.encryptedSmtpPassword)
+      : undefined;
 
   const attemptNumber = email.attemptCount + 1;
   const reservationId = `${emailId}:attempt:${attemptNumber}`;
@@ -191,28 +195,31 @@ export async function processEmailDelivery(
   );
 
   try {
-    // Send SMTP email using the two-argument service interface.
-    const result = await sendSmtpEmail(
-      {
-        host: sender.smtpHost,
-        port: sender.smtpPort,
-        username: sender.smtpUsername,
-        password: smtpPassword,
-        useTls: sender.useTls,
-      },
-      {
-        fromName: sender.name,
-        fromEmail: sender.email,
-        to: email.recipientEmail,
-        subject: email.subject,
-        text: email.body,
-      },
-    );
+    const message = {
+      fromName: sender.name,
+      fromEmail: sender.email,
+      to: email.recipientEmail,
+      subject: email.subject,
+      text: email.body,
+    };
+    const result =
+      env.EMAIL_DELIVERY_PROVIDER === "resend"
+        ? await sendResendEmail(message)
+        : await sendSmtpEmail(
+            {
+              host: sender.smtpHost,
+              port: sender.smtpPort,
+              username: sender.smtpUsername,
+              password: smtpPassword!,
+              useTls: sender.useTls,
+            },
+            message,
+          );
 
     // An unaccepted recipient has an uncertain delivery outcome.
     if (!result.accepted.includes(email.recipientEmail)) {
-      throw new SmtpDeliveryError(
-        "SMTP server did not confirm acceptance of the recipient",
+      throw new EmailDeliveryError(
+        "Email provider did not confirm acceptance of the recipient",
         "UNKNOWN",
       );
     }
@@ -279,7 +286,7 @@ export async function processEmailDelivery(
         : "Unknown email delivery error";
 
     const outcome =
-      error instanceof SmtpDeliveryError
+      error instanceof EmailDeliveryError
         ? error.outcome
         : "UNKNOWN";
 

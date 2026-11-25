@@ -29,6 +29,13 @@ const envSchema = z.object({
     .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
     .default("debug"),
 
+  // Email delivery can use per-sender SMTP locally or a hosted HTTPS API.
+  EMAIL_DELIVERY_PROVIDER: z
+    .enum(["smtp", "resend"])
+    .default("smtp"),
+
+  RESEND_API_KEY: z.string().optional(),
+
   // MySQL Database
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
 
@@ -97,6 +104,17 @@ const envSchema = z.object({
     .min(1)
     .max(100)
     .default(5),
+}).superRefine((config, context) => {
+  if (
+    config.EMAIL_DELIVERY_PROVIDER === "resend" &&
+    !config.RESEND_API_KEY?.trim()
+  ) {
+    context.addIssue({
+      code: "custom",
+      path: ["RESEND_API_KEY"],
+      message: "RESEND_API_KEY is required when EMAIL_DELIVERY_PROVIDER=resend",
+    });
+  }
 });
 
 const result = envSchema.safeParse(process.env);

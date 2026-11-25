@@ -35,6 +35,8 @@ export type SmtpDeliveryOutcome =
   | "PERMANENT"
   | "UNKNOWN";
 
+export type DeliveryOutcome = SmtpDeliveryOutcome;
+
 interface NodemailerErrorDetails {
   code?: string;
   command?: string;
@@ -42,7 +44,7 @@ interface NodemailerErrorDetails {
   responseCode?: number;
 }
 
-export class SmtpDeliveryError extends Error {
+export class EmailDeliveryError extends Error {
   public readonly outcome: SmtpDeliveryOutcome;
   public readonly smtpCode?: string;
   public readonly command?: string;
@@ -55,13 +57,24 @@ export class SmtpDeliveryError extends Error {
   ) {
     super(message);
 
-    this.name = "SmtpDeliveryError";
+    this.name = "EmailDeliveryError";
     this.outcome = outcome;
     this.smtpCode = details.code;
     this.command = details.command;
     this.responseCode = details.responseCode;
 
     Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
+
+export class SmtpDeliveryError extends EmailDeliveryError {
+  constructor(
+    message: string,
+    outcome: SmtpDeliveryOutcome,
+    details: NodemailerErrorDetails = {},
+  ) {
+    super(message, outcome, details);
+    this.name = "SmtpDeliveryError";
   }
 }
 

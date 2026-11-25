@@ -7,14 +7,29 @@ import {
   disconnectDatabase,
 } from "./config/database.js";
 import { logger } from "./utils/logger.js";
+import { redisConnection } from "./config/redis.js";
+import { emailQueue } from "./queues/email.queue.js";
+import { recoverScheduledEmails } from "./services/queue-recovery.service.js";
+import { processEmailDelivery } from "./services/email-delivery.service.js";
+import { createEmailWorker } from "./workers/email.worker.js";
+import type { Worker } from "bullmq";
 
 let server: Server | undefined;
+let emailWorker: Worker | undefined;
 let shuttingDown = false;
 
 async function startServer(): Promise<void> {
   try {
     // Connect to MySQL before accepting HTTP requests.
     await connectDatabase();
+
+    // Render's free plan does not offer a separate free background worker.
+    // Run queue recovery and delivery in this service so scheduled jobs work
+    // whenever the API instance is awake.
+    await redisConnection.ping();
+    await recoverScheduledEmails();
+    emailWorker = createEmailWorker(processEmailDelivery);
+    await emailWorker.waitUntilReady();
 
     server = app.listen(env.PORT, () => {
       logger.info(
@@ -34,7 +49,10 @@ async function startServer(): Promise<void> {
     logger.fatal({ err: error }, "Application startup failed");
 
     try {
+      await emailWorker?.close();
+      await emailQueue.close();
       await disconnectDatabase();
+      await redisConnection.quit();
     } catch (disconnectError) {
       logger.error(
         { err: disconnectError },
@@ -62,7 +80,10 @@ async function shutdown(signal: string): Promise<void> {
       });
     }
 
+    await emailWorker?.close();
+    await emailQueue.close();
     await disconnectDatabase();
+    await redisConnection.quit();
     logger.info("Application shutdown completed");
     process.exitCode = 0;
   } catch (error) {

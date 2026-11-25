@@ -1,5 +1,22 @@
 # ReachInbox — Full-Stack Email Job Scheduler
 
+## Deploying on Render
+
+The repository includes a Render Blueprint at [`render.yaml`](render.yaml) for a free static frontend and API service. The API starts both Express and the BullMQ email worker in one process because Render's free plan does not include a separate background worker. When the free API sleeps after 15 minutes of inactivity, scheduled jobs pause until a request wakes it.
+
+The Blueprint selects `EMAIL_DELIVERY_PROVIDER=resend`, since Render Free blocks outbound SMTP. Create a Resend API key and verify each sender address/domain in Resend before sending. SMTP remains the default provider for local development. The Resend mode still requires the sender model's SMTP fields for compatibility, but it does not connect to those SMTP servers.
+
+To deploy:
+
+1. In Render, choose **New → Blueprint** and connect this GitHub repository.
+2. Enter the required secrets when Render prompts: `DATABASE_URL`, Google OAuth client values, Slack OAuth values, Elasticsearch URL/API key, Redis connection values, Resend API key, and a 64-character hexadecimal `SMTP_ENCRYPTION_KEY`.
+3. In Google OAuth settings, add `https://reachinbox-api.onrender.com/api/v1/auth/google/callback` as an authorized redirect URI. In Slack app settings, add `https://reachinbox-api.onrender.com/api/v1/slack/callback` as a redirect URL.
+4. Deploy the Blueprint. The API runs Prisma migrations at startup, serves `/health`, and the static site uses the API URL declared in `render.yaml`.
+
+Keep all secret values in Render's environment settings; do not commit `.env` files. The free API may take about a minute to wake after idle time and is intended for demos, not reliable always-on scheduled delivery.
+
+The Blueprint assumes the named Render subdomains are available. If Render assigns different URLs, update `FRONTEND_URL`, `VITE_API_BASE_URL`, and the OAuth callback URLs before completing the deployment.
+
 **ReachInbox** is a full-stack email scheduling and delivery platform built with React, TypeScript, Express, MySQL, Redis, and BullMQ.
 
 The platform allows users to authenticate with Google, configure multiple SMTP sender accounts, import recipient lists, schedule email campaigns, and monitor delivery activity through a dashboard.
