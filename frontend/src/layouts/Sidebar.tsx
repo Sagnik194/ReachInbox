@@ -4,15 +4,21 @@ import {
   Send,
   Settings,
   Mail,
+  Inbox,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
 
 const navigation = [
   {
-    label: "Overview",
+    label: "Inbox",
     path: "/dashboard",
     icon: LayoutDashboard,
     end: true,
+  },
+  {
+    label: "Overview",
+    path: "/dashboard/overview",
+    icon: Inbox,
   },
   {
     label: "Scheduled Emails",
@@ -28,19 +34,19 @@ const navigation = [
 
 export default function Sidebar() {
   return (
-    <aside className="flex min-h-screen w-64 shrink-0 flex-col border-r border-slate-200 bg-white">
-      <div className="flex h-20 items-center gap-3 border-b border-slate-100 px-6">
-        <div className="rounded-xl bg-indigo-600 p-2 text-white">
-          <Mail size={22} />
-        </div>
-        <span className="text-xl font-bold tracking-tight text-slate-900">
-          ReachInbox
-        </span>
+    <aside className="workspace-sidebar">
+      <div className="brand-lockup">
+        <div className="brand-mark"><Mail size={19} /></div>
+        <span>ReachInbox</span>
+      </div>
+
+      <div className="sidebar-compose-wrap">
+        <NavLink to="/dashboard/compose" className="sidebar-compose"><Mail size={16} /> Compose</NavLink>
       </div>
 
       <div className="px-4 py-6">
-        <p className="mb-3 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-          Workspace
+        <p className="sidebar-label">
+          Mail
         </p>
 
         <nav className="space-y-1">
@@ -53,10 +59,10 @@ export default function Sidebar() {
                 to={item.path}
                 end={item.end}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${
+                    `sidebar-link ${
                     isActive
-                      ? "bg-indigo-50 text-indigo-700"
-                      : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                      ? "active"
+                      : ""
                   }`
                 }
               >
@@ -68,12 +74,11 @@ export default function Sidebar() {
         </nav>
       </div>
 
-      <div className="mt-auto border-t border-slate-100 p-4">
-        <div className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-slate-500">
+      <div className="sidebar-bottom">
+        <NavLink to="/dashboard/settings" className={({ isActive }) => `settings-link ${isActive ? "active" : ""}`}>
           <Settings size={18} />
           <span>Settings</span>
-          <span className="ml-auto text-xs">Soon</span>
-        </div>
+        </NavLink>
       </div>
     </aside>
   );

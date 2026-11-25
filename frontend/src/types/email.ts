@@ -47,3 +47,27 @@ export interface EmailListResponse {
     pagination: EmailPagination;
   };
 }
+
+export interface EmailSearchDocument {
+  emailId: string;
+  campaignId: string;
+  userId: string;
+  senderId: string;
+  senderEmail: string;
+  recipientEmail: string;
+  subject: string;
+  body: string;
+  status: EmailStatus;
+  scheduledAt: string;
+  sentAt: string | null;
+  createdAt: string;
+}
+
+export interface EmailSearchResponse {
+  success: boolean;
+  message: string;
+  data: {
+    emails: EmailSearchDocument[];
+    pagination: EmailPagination;
+  };
+}

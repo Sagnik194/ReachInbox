@@ -1,5 +1,5 @@
 import { Outlet } from "react-router-dom";
-import { LogOut } from "lucide-react";
+import { LogOut, ChevronDown, Mail } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { toast } from "sonner";
 import Sidebar from "./Sidebar";
@@ -16,53 +16,53 @@ export default function DashboardLayout() {
   }
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="app-shell">
       <Sidebar />
 
-      <div className="min-w-0 flex-1">
-        <header className="flex h-20 items-center justify-between border-b border-slate-200 bg-white px-8">
-          <div>
-            <h1 className="text-lg font-semibold text-slate-900">
-              Email Workspace
-            </h1>
-            <p className="text-xs text-slate-500">
-              Manage your email campaigns
-            </p>
+      <div className="workspace-main">
+        <header className="workspace-header">
+          <div className="mobile-brand">
+            <span className="brand-mark"><Mail size={17} /></span>
+            ReachInbox
+          </div>
+          <div className="header-context">
+            <span>Workspace</span>
+            <strong>Personal inbox</strong>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-3">
+          <div className="header-user-area">
+            <div className="header-user">
               {user?.avatarUrl ? (
                 <img
                   src={user.avatarUrl}
                   alt="Profile"
-                  className="h-9 w-9 rounded-full object-cover"
+                  className="user-avatar"
                 />
               ) : (
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 font-semibold text-indigo-700">
+                <div className="user-avatar user-initial">
                   {user?.name?.charAt(0).toUpperCase()}
                 </div>
               )}
 
-              <div className="hidden sm:block">
-                <p className="text-sm font-semibold text-slate-800">
-                  {user?.name}
-                </p>
-                <p className="text-xs text-slate-500">{user?.email}</p>
+              <div className="user-copy">
+                <p>{user?.name}</p>
+                <p>{user?.email}</p>
               </div>
             </div>
 
             <button
               onClick={handleLogout}
               title="Logout"
-              className="rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-50 hover:text-red-600"
+              className="logout-button"
             >
               <LogOut size={18} />
+              <span>Sign out</span>
             </button>
+            <ChevronDown size={14} className="user-chevron" aria-hidden="true" />
           </div>
         </header>
 
-        <main className="p-8">
+        <main className="workspace-content">
           <Outlet />
         </main>
       </div>

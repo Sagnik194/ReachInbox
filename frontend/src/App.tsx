@@ -7,9 +7,11 @@ import PublicRoute from "./routes/PublicRoute";
 import LoginPage from "./pages/auth/LoginPage";
 
 import DashboardPage from "./pages/dashboard/DashboardPage";
+import OverviewPage from "./pages/dashboard/OverviewPage";
 import ScheduledEmailsPage from "./pages/dashboard/ScheduledEmailsPage";
 import SentEmailsPage from "./pages/dashboard/SentEmailsPage";
 import ComposeEmailPage from "./pages/dashboard/ComposeEmailPage";
+import SettingsPage from "./pages/dashboard/SettingsPage";
 
 import DashboardLayout from "./layouts/DashboardLayout";
 
@@ -25,6 +27,7 @@ export default function App() {
       <Route element={<ProtectedRoute />}>
         <Route path="/dashboard" element={<DashboardLayout />}>
           <Route index element={<DashboardPage />} />
+          <Route path="overview" element={<OverviewPage />} />
 
           <Route
             path="scheduled"
@@ -40,6 +43,8 @@ export default function App() {
             path="compose"
             element={<ComposeEmailPage />}
           />
+
+          <Route path="settings" element={<SettingsPage />} />
         </Route>
       </Route>
 

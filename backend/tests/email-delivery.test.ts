@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   sendSmtpEmail: vi.fn(),
   decryptSecret: vi.fn(),
   reserveSenderSlot: vi.fn(),
+  notifySlackHourlyLimitReached: vi.fn(),
   moveToDelayed: vi.fn(),
 }));
 
@@ -41,6 +42,10 @@ vi.mock("../src/utils/logger.js", () => ({
 
 vi.mock("../src/services/rate-limiter.service.js", () => ({
   reserveSenderSlot: mocks.reserveSenderSlot,
+}));
+
+vi.mock("../src/services/slack-api.service.js", () => ({
+  notifySlackHourlyLimitReached: mocks.notifySlackHourlyLimitReached,
 }));
 
 vi.mock("../src/services/smtp.service.js", async (importOriginal) => {

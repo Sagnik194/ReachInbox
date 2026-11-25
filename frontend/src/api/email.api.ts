@@ -1,5 +1,5 @@
 import apiClient from "./client";
-import type { EmailListResponse } from "../types/email";
+import type { EmailListResponse, EmailSearchResponse, EmailStatus } from "../types/email";
 
 export interface EmailListParams {
   page?: number;
@@ -23,6 +23,20 @@ export async function getSentEmails(
   const response = await apiClient.get<EmailListResponse>(
     "/emails/sent",
     { params },
+  );
+
+  return response.data.data;
+}
+
+export async function searchEmails(params: {
+  query: string;
+  statuses: EmailStatus[];
+  page?: number;
+  limit?: number;
+}): Promise<EmailSearchResponse["data"]> {
+  const response = await apiClient.get<EmailSearchResponse>(
+    "/emails/search",
+    { params: { ...params, statuses: params.statuses.join(",") } },
   );
 
   return response.data.data;

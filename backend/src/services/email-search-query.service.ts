@@ -15,6 +15,7 @@ export interface EmailSearchInput {
   senderEmail?: string;
   recipientEmail?: string;
   status?: EmailSearchDocument["status"];
+  statuses?: EmailSearchDocument["status"][];
   fromDate?: string;
   toDate?: string;
   page?: number;
@@ -137,6 +138,14 @@ export async function searchEmailDocuments(
     filters.push({
       term: {
         status: input.status,
+      },
+    });
+  }
+
+  if (input.statuses?.length) {
+    filters.push({
+      terms: {
+        status: input.statuses,
       },
     });
   }

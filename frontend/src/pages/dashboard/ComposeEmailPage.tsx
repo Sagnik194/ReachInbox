@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ArrowLeft,
   CalendarClock,
@@ -42,8 +42,8 @@ export default function ComposeEmailPage() {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [startAt, setStartAt] = useState("");
-  const [delay, setDelay] = useState("1000");
-  const [hourlyLimit, setHourlyLimit] = useState("100");
+  const [delay, setDelay] = useState("");
+  const [hourlyLimit, setHourlyLimit] = useState("");
   const [fileName, setFileName] = useState("");
   const [recipientData, setRecipientData] =
     useState<RecipientParseResult | null>(null);
@@ -51,19 +51,12 @@ export default function ComposeEmailPage() {
     null
   );
 
+  const resolvedSenderId = selectedSenderId || activeSenders[0]?.id || "";
   const selectedSender = activeSenders.find(
-    (sender) => sender.id === selectedSenderId
+    (sender) => sender.id === resolvedSenderId
   );
-
-  useEffect(() => {
-    if (!selectedSenderId && activeSenders.length > 0) {
-      const firstSender = activeSenders[0];
-
-      setSelectedSenderId(firstSender.id);
-      setDelay(String(firstSender.minDelayMs));
-      setHourlyLimit(String(firstSender.hourlyLimit));
-    }
-  }, [activeSenders, selectedSenderId]);
+  const delayValue = delay || String(selectedSender?.minDelayMs ?? 1000);
+  const hourlyLimitValue = hourlyLimit || String(selectedSender?.hourlyLimit ?? 100);
 
   function handleSenderChange(senderId: string) {
     setSelectedSenderId(senderId);
@@ -128,7 +121,7 @@ export default function ComposeEmailPage() {
   }
 
   async function handleScheduleCampaign() {
-    if (!selectedSenderId) {
+    if (!resolvedSenderId) {
       toast.error("Please select an active sender.");
       return;
     }
@@ -168,12 +161,12 @@ export default function ComposeEmailPage() {
       return;
     }
 
-    const delayValue = Number(delay);
+    const delayMilliseconds = Number(delayValue);
 
     if (
-      !Number.isInteger(delayValue) ||
-      delayValue < 0 ||
-      delayValue > 3600000
+      !Number.isInteger(delayMilliseconds) ||
+      delayMilliseconds < 0 ||
+      delayMilliseconds > 3600000
     ) {
       toast.error("Delay must be between 0 and 3600000 milliseconds.");
       return;
@@ -187,13 +180,13 @@ export default function ComposeEmailPage() {
       const campaign = await campaignMutation.mutateAsync({
         idempotencyKey: requestKey,
         payload: {
-          senderId: selectedSenderId,
+          senderId: resolvedSenderId,
           name: campaignName.trim(),
           subject: subject.trim(),
           body,
           recipients: recipientData.recipients,
           scheduledAt: scheduledDate.toISOString(),
-          minDelayMs: delayValue,
+          minDelayMs: delayMilliseconds,
         },
       });
 
@@ -278,7 +271,7 @@ export default function ComposeEmailPage() {
           ) : (
             <>
               <select
-                value={selectedSenderId}
+                value={resolvedSenderId}
                 onChange={(event) =>
                   handleSenderChange(event.target.value)
                 }
@@ -499,9 +492,6 @@ export default function ComposeEmailPage() {
               </label>
               <input
                 type="datetime-local"
-                min={new Date(Date.now() + 60000)
-                  .toISOString()
-                  .slice(0, 16)}
                 value={startAt}
                 onChange={(event) => setStartAt(event.target.value)}
                 className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-indigo-500"
@@ -517,7 +507,7 @@ export default function ComposeEmailPage() {
                 type="number"
                 min="0"
                 max="3600000"
-                value={delay}
+                value={delayValue}
                 onChange={(event) => setDelay(event.target.value)}
                 className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-indigo-500"
               />
@@ -529,7 +519,7 @@ export default function ComposeEmailPage() {
               </label>
               <input
                 type="number"
-                value={hourlyLimit}
+                value={hourlyLimitValue}
                 readOnly
                 className="w-full cursor-not-allowed rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500"
               />
@@ -556,7 +546,7 @@ export default function ComposeEmailPage() {
             <div>
               <p className="text-indigo-600">Hourly Limit</p>
               <p className="mt-1 text-xl font-bold text-indigo-950">
-                {hourlyLimit || "0"}
+                {hourlyLimitValue || "0"}
               </p>
             </div>
           </div>

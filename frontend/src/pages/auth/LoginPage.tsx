@@ -3,36 +3,34 @@ import { Mail } from "lucide-react";
 
 export default function LoginPage() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 text-white">
-            <Mail size={28} />
+    <main className="login-screen">
+      <div className="login-brand-top">
+        <div className="brand-mark"><Mail size={19} /></div>
+        <span>ReachInbox</span>
+      </div>
+      <div className="login-card">
+        <div className="login-intro">
+          <div className="login-symbol">
+            <Mail size={25} />
           </div>
 
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-            ReachInbox
-          </h1>
-
-          <p className="mt-2 text-sm text-slate-500">
-            Smart email scheduling and delivery management
+          <p className="eyebrow">A calmer way to reach out</p>
+          <h1>Make every message count.</h1>
+          <p className="login-description">
+            Plan your outreach, keep every send on schedule, and follow delivery from one focused workspace.
           </p>
         </div>
 
-        <div className="space-y-5">
+        <div className="login-form">
           <div>
-            <h2 className="text-xl font-semibold text-slate-900">
-              Welcome back
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Sign in to manage your email campaigns.
-            </p>
+            <h2>Welcome back</h2>
+            <p>Sign in to your workspace to continue.</p>
           </div>
 
           <button
             type="button"
             onClick={startGoogleLogin}
-            className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+            className="google-login"
           >
             <svg viewBox="0 0 48 48" className="h-5 w-5">
               <path
@@ -55,9 +53,7 @@ export default function LoginPage() {
             Continue with Google
           </button>
 
-          <p className="text-center text-xs leading-5 text-slate-400">
-            By continuing, you agree to use ReachInbox responsibly.
-          </p>
+          <p className="login-note">Secure sign-in powered by Google</p>
         </div>
       </div>
     </main>

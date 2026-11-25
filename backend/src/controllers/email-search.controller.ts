@@ -5,22 +5,27 @@ import type { AuthenticatedRequest } from "../middlewares/auth.middleware.js";
 import { searchEmailDocuments } from "../services/email-search-query.service.js";
 import { AppError } from "../utils/app-error.js";
 
+const emailStatusSchema = z.enum([
+  "SCHEDULED",
+  "QUEUED",
+  "PROCESSING",
+  "SENT",
+  "FAILED",
+  "RETRYING",
+  "CANCELLED",
+  "DELIVERY_UNKNOWN",
+]);
+
 const emailSearchSchema = z.object({
   query: z.string().trim().max(200).optional(),
   senderId: z.string().min(1).max(30).optional(),
   senderEmail: z.string().email().max(254).optional(),
   recipientEmail: z.string().email().max(254).optional(),
 
-  status: z.enum([
-    "SCHEDULED",
-    "QUEUED",
-    "PROCESSING",
-    "SENT",
-    "FAILED",
-    "RETRYING",
-    "CANCELLED",
-    "DELIVERY_UNKNOWN",
-  ]).optional(),
+  status: emailStatusSchema.optional(),
+  statuses: z.string().transform((value) => value.split(",")).pipe(
+    z.array(emailStatusSchema).min(1).max(8),
+  ).optional(),
 
   fromDate: z.string().datetime({ offset: true }).optional(),
   toDate: z.string().datetime({ offset: true }).optional(),
