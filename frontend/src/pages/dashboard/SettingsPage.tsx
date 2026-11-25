@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   AlertCircle,
-  Check,
   CheckCircle2,
+  Check,
+  Mail,
   Loader2,
   MessageSquareText,
   RefreshCw,
@@ -18,10 +19,28 @@ import {
   sendSlackTestNotification,
   startSlackConnect,
 } from "../../api/slack.api";
+import { createSender, disconnectSender } from "../../api/sender.api";
+import { useSenders } from "../../hooks/useSenders";
+import type { Sender } from "../../types/sender";
+
+const emptySenderForm = {
+  name: "",
+  email: "",
+  smtpHost: "",
+  smtpPort: "465",
+  smtpUsername: "",
+  smtpPassword: "",
+  useTls: true,
+  hourlyLimit: "100",
+  minDelayMs: "1000",
+};
 
 export default function SettingsPage() {
   const queryClient = useQueryClient();
   const [selectedChannelId, setSelectedChannelId] = useState("");
+  const [showSenderForm, setShowSenderForm] = useState(false);
+  const [senderForm, setSenderForm] = useState(emptySenderForm);
+  const sendersQuery = useSenders();
   const statusQuery = useQuery({
     queryKey: ["slack", "status"],
     queryFn: getSlackStatus,
@@ -59,16 +78,129 @@ export default function SettingsPage() {
     onError: () => toast.error("Slack could not be disconnected."),
   });
 
+  const senderMutation = useMutation({
+    mutationFn: createSender,
+    onSuccess: async () => {
+      toast.success("Email sender added");
+      setSenderForm(emptySenderForm);
+      setShowSenderForm(false);
+      await queryClient.invalidateQueries({ queryKey: ["senders"] });
+    },
+    onError: () => toast.error("Could not add sender. Check the address and delivery settings."),
+  });
+
+  const senderDisconnectMutation = useMutation({
+    mutationFn: disconnectSender,
+    onSuccess: async () => {
+      toast.success("Sender disconnected");
+      await queryClient.invalidateQueries({ queryKey: ["senders"] });
+    },
+    onError: () => toast.error("Could not disconnect this sender."),
+  });
+
+  function handleAddSender(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const smtpFieldsEntered = Boolean(
+      senderForm.smtpHost || senderForm.smtpUsername || senderForm.smtpPassword,
+    );
+    if (smtpFieldsEntered && (!senderForm.smtpHost || !senderForm.smtpUsername || !senderForm.smtpPassword)) {
+      toast.error("Complete all SMTP fields or leave them all blank.");
+      return;
+    }
+
+    senderMutation.mutate({
+      name: senderForm.name.trim(),
+      email: senderForm.email.trim(),
+      ...(smtpFieldsEntered && {
+        smtpHost: senderForm.smtpHost.trim(),
+        smtpPort: Number(senderForm.smtpPort),
+        smtpUsername: senderForm.smtpUsername.trim(),
+        smtpPassword: senderForm.smtpPassword,
+        useTls: senderForm.useTls,
+      }),
+      hourlyLimit: Number(senderForm.hourlyLimit),
+      minDelayMs: Number(senderForm.minDelayMs),
+    });
+  }
+
   const status = statusQuery.data;
   const currentChannelId = selectedChannelId || status?.notificationChannel?.id || "";
 
   return (
     <section className="settings-page">
       <div className="settings-heading">
-        <p className="eyebrow">Workspace preferences</p>
+        <p className="eyebrow">Workspace setup</p>
         <h2>Settings</h2>
-        <p className="muted-copy">Manage where ReachInbox sends delivery notifications.</p>
+        <p className="muted-copy">Manage email senders and delivery notifications.</p>
       </div>
+
+      <article className="integration-card sender-card">
+        <div className="integration-card-heading">
+          <div className="integration-icon sender-icon"><Mail size={20} /></div>
+          <div>
+            <h3>Email senders</h3>
+            <p>Connect a verified sender address to compose and schedule emails.</p>
+          </div>
+          <button className="primary-action sender-add-button" onClick={() => setShowSenderForm((open) => !open)}>
+            {showSenderForm ? "Close" : "Add sender"}
+          </button>
+        </div>
+
+        <div className="sender-section-body">
+          <p className="sender-provider-note">
+            On the hosted app, delivery uses Resend. Verify the sender address or its domain in your Resend account first. SMTP credentials are only needed when the backend uses SMTP delivery.
+          </p>
+
+          {showSenderForm && (
+            <form className="sender-form" onSubmit={handleAddSender}>
+              <div className="sender-form-grid">
+                <label>Sender name<input required minLength={2} maxLength={150} value={senderForm.name} onChange={(event) => setSenderForm({ ...senderForm, name: event.target.value })} placeholder="Oliver Brown" /></label>
+                <label>Sender email<input required type="email" maxLength={254} value={senderForm.email} onChange={(event) => setSenderForm({ ...senderForm, email: event.target.value })} placeholder="you@yourdomain.com" /></label>
+                <label>Hourly send limit<input required type="number" min={1} max={100000} value={senderForm.hourlyLimit} onChange={(event) => setSenderForm({ ...senderForm, hourlyLimit: event.target.value })} /></label>
+                <label>Delay between emails (ms)<input required type="number" min={0} max={3600000} value={senderForm.minDelayMs} onChange={(event) => setSenderForm({ ...senderForm, minDelayMs: event.target.value })} /></label>
+              </div>
+
+              <details className="smtp-details">
+                <summary>SMTP settings <span>Only required for SMTP delivery</span></summary>
+                <div className="sender-form-grid smtp-form-grid">
+                  <label>SMTP host<input autoComplete="url" value={senderForm.smtpHost} onChange={(event) => setSenderForm({ ...senderForm, smtpHost: event.target.value })} placeholder="smtp.example.com" /></label>
+                  <label>Port<input type="number" min={1} max={65535} value={senderForm.smtpPort} onChange={(event) => setSenderForm({ ...senderForm, smtpPort: event.target.value })} /></label>
+                  <label>SMTP username<input autoComplete="username" value={senderForm.smtpUsername} onChange={(event) => setSenderForm({ ...senderForm, smtpUsername: event.target.value })} /></label>
+                  <label>SMTP password<input type="password" autoComplete="new-password" value={senderForm.smtpPassword} onChange={(event) => setSenderForm({ ...senderForm, smtpPassword: event.target.value })} /></label>
+                  <label className="sender-tls-toggle"><input type="checkbox" checked={senderForm.useTls} onChange={(event) => setSenderForm({ ...senderForm, useTls: event.target.checked })} /> Use TLS</label>
+                </div>
+              </details>
+
+              <div className="sender-form-actions">
+                <button type="button" className="secondary-action" onClick={() => { setShowSenderForm(false); setSenderForm(emptySenderForm); }}>Cancel</button>
+                <button type="submit" className="primary-action" disabled={senderMutation.isPending}>
+                  {senderMutation.isPending ? <Loader2 size={15} className="animate-spin" /> : <Mail size={15} />}
+                  Add email sender
+                </button>
+              </div>
+            </form>
+          )}
+
+          {sendersQuery.isLoading ? (
+            <div className="settings-state"><RefreshCw size={17} className="animate-spin" /> Loading sender accounts…</div>
+          ) : sendersQuery.isError ? (
+            <div className="settings-error"><AlertCircle size={17} /><span>Could not load email senders.</span><button onClick={() => void sendersQuery.refetch()}>Try again</button></div>
+          ) : sendersQuery.data?.length ? (
+            <div className="sender-list">
+              {sendersQuery.data.map((sender: Sender) => (
+                <div className="sender-row" key={sender.id}>
+                  <div className="sender-avatar"><Mail size={16} /></div>
+                  <div className="sender-row-copy"><strong>{sender.name}</strong><span>{sender.email}</span></div>
+                  <span className={`sender-status ${sender.status.toLowerCase()}`}><CheckCircle2 size={13} />{sender.status === "ACTIVE" ? "Active" : sender.status === "PAUSED" ? "Paused" : "Disconnected"}</span>
+                  {sender.status !== "DISCONNECTED" && <button className="disconnect-action" disabled={senderDisconnectMutation.isPending} onClick={() => senderDisconnectMutation.mutate(sender.id)}>Disconnect</button>}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="sender-empty"><Mail size={18} /><span>No sender accounts yet. Add a verified address to start composing.</span></div>
+          )}
+        </div>
+      </article>
 
       <article className="integration-card">
         <div className="integration-card-heading">

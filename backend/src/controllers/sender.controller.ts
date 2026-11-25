@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { AuthenticatedRequest } from "../middlewares/auth.middleware.js";
 import { AppError } from "../utils/app-error.js";
+import { env } from "../config/env.js";
 
 import {
   createSender,
@@ -16,13 +17,26 @@ import {
 const createSenderSchema = z.object({
   name: z.string().trim().min(2).max(150),
   email: z.string().trim().email().max(254),
-  smtpHost: z.string().trim().min(1).max(255),
-  smtpPort: z.number().int().min(1).max(65535),
-  smtpUsername: z.string().trim().min(1).max(254),
-  smtpPassword: z.string().min(1),
+  smtpHost: z.string().trim().min(1).max(255).optional(),
+  smtpPort: z.number().int().min(1).max(65535).optional(),
+  smtpUsername: z.string().trim().min(1).max(254).optional(),
+  smtpPassword: z.string().min(1).optional(),
   useTls: z.boolean().default(true),
   minDelayMs: z.number().int().min(0).max(3600000).default(1000),
   hourlyLimit: z.number().int().min(1).max(100000).default(100),
+}).superRefine((data, context) => {
+  if (env.EMAIL_DELIVERY_PROVIDER !== "smtp") return;
+
+  const requiredFields = ["smtpHost", "smtpPort", "smtpUsername", "smtpPassword"] as const;
+  for (const field of requiredFields) {
+    if (data[field] === undefined || data[field] === "") {
+      context.addIssue({
+        code: "custom",
+        path: [field],
+        message: "This SMTP setting is required when SMTP delivery is enabled",
+      });
+    }
+  }
 });
 
 const updateSenderSchema = z.object({

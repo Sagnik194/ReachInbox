@@ -18,3 +18,25 @@ export async function getSender(senderId: string): Promise<Sender> {
 
   return response.data.data.sender;
 }
+
+export interface CreateSenderInput {
+  name: string;
+  email: string;
+  smtpHost?: string;
+  smtpPort?: number;
+  smtpUsername?: string;
+  smtpPassword?: string;
+  useTls?: boolean;
+  minDelayMs?: number;
+  hourlyLimit?: number;
+}
+
+export async function createSender(input: CreateSenderInput): Promise<Sender> {
+  const response = await apiClient.post<SenderResponse>("/senders", input);
+  return response.data.data.sender;
+}
+
+export async function disconnectSender(senderId: string): Promise<Sender> {
+  const response = await apiClient.delete<SenderResponse>(`/senders/${senderId}`);
+  return response.data.data.sender;
+}

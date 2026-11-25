@@ -13,10 +13,10 @@ import {
 export interface CreateSenderInput {
   name: string;
   email: string;
-  smtpHost: string;
-  smtpPort: number;
-  smtpUsername: string;
-  smtpPassword: string;
+  smtpHost?: string;
+  smtpPort?: number;
+  smtpUsername?: string;
+  smtpPassword?: string;
   useTls: boolean;
   minDelayMs?: number;
   hourlyLimit?: number;
@@ -85,6 +85,10 @@ function handlePrismaError(error: unknown): never {
 function buildSmtpConfig(
   input: CreateSenderInput,
 ): SmtpConfig {
+  if (!input.smtpHost || !input.smtpPort || !input.smtpUsername || !input.smtpPassword) {
+    throw new AppError("SMTP host, port, username, and password are required", 400);
+  }
+
   return {
     host: input.smtpHost,
     port: input.smtpPort,
@@ -132,10 +136,12 @@ export async function createSender(
         userId,
         name: input.name.trim(),
         email,
-        smtpHost: input.smtpHost.trim(),
-        smtpPort: input.smtpPort,
-        smtpUsername: input.smtpUsername.trim(),
-        encryptedSmtpPassword: encryptSecret(input.smtpPassword),
+        // Resend is used on hosted deployments, so these compatibility
+        // columns are populated without collecting unused SMTP credentials.
+        smtpHost: input.smtpHost?.trim() ?? "resend.invalid",
+        smtpPort: input.smtpPort ?? 465,
+        smtpUsername: input.smtpUsername?.trim() ?? email,
+        encryptedSmtpPassword: encryptSecret(input.smtpPassword ?? "resend-managed"),
         useTls: input.useTls,
         minDelayMs: input.minDelayMs ?? 1000,
         hourlyLimit: input.hourlyLimit ?? 100,
