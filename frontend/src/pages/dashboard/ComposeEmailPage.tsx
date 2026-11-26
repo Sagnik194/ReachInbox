@@ -20,6 +20,44 @@ import { useRecipientPreview } from "../../hooks/useRecipientPreview";
 import { useCreateCampaign } from "../../hooks/useCreateCampaign";
 import type { RecipientParseResult } from "../../types/campaign";
 
+function getCampaignErrorMessage(error: unknown): string {
+  if (typeof error !== "object" || error === null || !("response" in error)) {
+    return "Campaign scheduling failed. Please retry.";
+  }
+
+  const response = error.response;
+  if (typeof response !== "object" || response === null || !("data" in response)) {
+    return "Campaign scheduling failed. Please retry.";
+  }
+
+  const data = response.data;
+  if (typeof data !== "object" || data === null) {
+    return "Campaign scheduling failed. Please retry.";
+  }
+
+  if (!("message" in data) || typeof data.message !== "string") {
+    return "Campaign scheduling failed. Please retry.";
+  }
+
+  if ("details" in data && Array.isArray(data.details)) {
+    const detail = data.details.find(
+      (item): item is { field: string; message: string } =>
+        typeof item === "object" &&
+        item !== null &&
+        "field" in item &&
+        typeof item.field === "string" &&
+        "message" in item &&
+        typeof item.message === "string",
+    );
+
+    if (detail) {
+      return `${data.message}: ${detail.field || "request"} — ${detail.message}`;
+    }
+  }
+
+  return data.message;
+}
+
 export default function ComposeEmailPage() {
   const navigate = useNavigate();
 
@@ -198,21 +236,7 @@ export default function ComposeEmailPage() {
 
       navigate("/dashboard/scheduled");
     } catch (error: unknown) {
-      const message =
-        typeof error === "object" &&
-        error !== null &&
-        "response" in error &&
-        typeof error.response === "object" &&
-        error.response !== null &&
-        "data" in error.response &&
-        typeof error.response.data === "object" &&
-        error.response.data !== null &&
-        "message" in error.response.data &&
-        typeof error.response.data.message === "string"
-          ? error.response.data.message
-          : "Campaign scheduling failed. Please retry.";
-
-      toast.error(message);
+      toast.error(getCampaignErrorMessage(error));
     }
   }
 
@@ -290,7 +314,11 @@ export default function ComposeEmailPage() {
                     {selectedSender.email}
                   </p>
                   <p className="mt-1 text-xs text-green-700">
-                    Active sender · {selectedSender.smtpHost}
+                    Active sender · {selectedSender.deliveryProvider === "GMAIL"
+                      ? "Connected with Gmail"
+                      : selectedSender.deliveryProvider === "RESEND"
+                        ? "Resend API"
+                        : selectedSender.smtpHost}
                   </p>
                 </div>
               )}

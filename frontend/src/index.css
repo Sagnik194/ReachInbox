@@ -117,7 +117,9 @@ button:disabled { cursor: not-allowed; }
 .settings-heading h2 { margin: 0; color: var(--ink); font-size: 27px; letter-spacing: -.8px; }
 .sender-card { margin-bottom: 18px; }
 .sender-icon { background: #e9f5f1; color: var(--brand); }
-.sender-add-button { margin-left: auto; }
+.sender-add-button { margin-left: 0; }
+.sender-header-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.sender-provider-badge { padding: 4px 7px; border-radius: 999px; background: #f0f3f1; color: #58665e; font-size: 10px; font-weight: 650; }
 .sender-section-body { display: grid; gap: 15px; padding: 18px 22px 20px; }
 .sender-provider-note { margin: 0; padding: 11px 13px; border: 1px solid #dcece6; border-radius: 8px; background: #f6fbf8; color: #536e62; font-size: 11px; line-height: 1.55; }
 .sender-form { display: grid; gap: 15px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: #fcfdfc; }
@@ -258,4 +260,5 @@ input:focus, textarea:focus, select:focus { border-color: #8fbea8; }
   .sender-row { flex-wrap: wrap; }
   .sender-status { margin-left: auto; }
   .sender-add-button { padding: 0 10px; }
+  .sender-header-actions { gap: 5px; }
 }

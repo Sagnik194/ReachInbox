@@ -1,6 +1,7 @@
 
 import { randomUUID } from "node:crypto";
 import { DelayedError, type Job } from "bullmq";
+import { SenderProvider } from "@prisma/client";
 
 import { prisma } from "../config/database.js";
 import { env } from "../config/env.js";
@@ -14,6 +15,7 @@ import {
   sendSmtpEmail,
 } from "./smtp.service.js";
 import { sendResendEmail } from "./resend.service.js";
+import { sendGmailApiEmail } from "./gmail-api.service.js";
 import type { EmailDeliveryJobData } from "../queues/email.queue.js";
 
 export async function processEmailDelivery(
@@ -80,10 +82,17 @@ export async function processEmailDelivery(
     return;
   }
 
-  // Decrypt SMTP credentials before claiming the email. Resend uses its
-  // server-side API key and the sender address must be verified by that account.
+  // Sender-specific Gmail OAuth connections take precedence over the hosted
+  // provider. Older senders without a provider continue using the environment setting.
+  const deliveryProvider = sender.deliveryProvider ??
+    (env.EMAIL_DELIVERY_PROVIDER === "resend"
+      ? SenderProvider.RESEND
+      : SenderProvider.SMTP);
+
+  // Decrypt SMTP credentials before claiming the email. Gmail refresh tokens
+  // are decrypted only inside the delivery try block, so revocation is recorded.
   const smtpPassword =
-    env.EMAIL_DELIVERY_PROVIDER === "smtp"
+    deliveryProvider === SenderProvider.SMTP
       ? decryptSecret(sender.encryptedSmtpPassword)
       : undefined;
 
@@ -202,19 +211,34 @@ export async function processEmailDelivery(
       subject: email.subject,
       text: email.body,
     };
-    const result =
-      env.EMAIL_DELIVERY_PROVIDER === "resend"
-        ? await sendResendEmail(message)
-        : await sendSmtpEmail(
-            {
-              host: sender.smtpHost,
-              port: sender.smtpPort,
-              username: sender.smtpUsername,
-              password: smtpPassword!,
-              useTls: sender.useTls,
-            },
-            message,
-          );
+    let result: Awaited<ReturnType<typeof sendSmtpEmail>>;
+    if (deliveryProvider === SenderProvider.GMAIL) {
+      if (!sender.encryptedGoogleRefreshToken) {
+        throw new EmailDeliveryError(
+          "Gmail sender is disconnected. Reconnect it in Settings.",
+          "PERMANENT",
+        );
+      }
+
+      result = await sendGmailApiEmail(
+        sender.id,
+        decryptSecret(sender.encryptedGoogleRefreshToken),
+        message,
+      );
+    } else if (deliveryProvider === SenderProvider.RESEND) {
+      result = await sendResendEmail(message);
+    } else {
+      result = await sendSmtpEmail(
+        {
+          host: sender.smtpHost,
+          port: sender.smtpPort,
+          username: sender.smtpUsername,
+          password: smtpPassword!,
+          useTls: sender.useTls,
+        },
+        message,
+      );
+    }
 
     // An unaccepted recipient has an uncertain delivery outcome.
     if (!result.accepted.includes(email.recipientEmail)) {

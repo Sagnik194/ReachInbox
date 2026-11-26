@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -19,7 +20,11 @@ import {
   sendSlackTestNotification,
   startSlackConnect,
 } from "../../api/slack.api";
-import { createSender, disconnectSender } from "../../api/sender.api";
+import {
+  createSender,
+  disconnectSender,
+  startGoogleMailConnect,
+} from "../../api/sender.api";
 import { useSenders } from "../../hooks/useSenders";
 import type { Sender } from "../../types/sender";
 
@@ -37,10 +42,22 @@ const emptySenderForm = {
 
 export default function SettingsPage() {
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [selectedChannelId, setSelectedChannelId] = useState("");
   const [showSenderForm, setShowSenderForm] = useState(false);
   const [senderForm, setSenderForm] = useState(emptySenderForm);
   const sendersQuery = useSenders();
+  useEffect(() => {
+    const gmailStatus = searchParams.get("gmail");
+    if (gmailStatus === "connected") {
+      toast.success("Gmail connected. You can now send from this account.");
+      void queryClient.invalidateQueries({ queryKey: ["senders"] });
+      setSearchParams((params) => {
+        params.delete("gmail");
+        return params;
+      }, { replace: true });
+    }
+  }, [queryClient, searchParams, setSearchParams]);
   const statusQuery = useQuery({
     queryKey: ["slack", "status"],
     queryFn: getSlackStatus,
@@ -141,14 +158,19 @@ export default function SettingsPage() {
             <h3>Email senders</h3>
             <p>Connect a verified sender address to compose and schedule emails.</p>
           </div>
-          <button className="primary-action sender-add-button" onClick={() => setShowSenderForm((open) => !open)}>
-            {showSenderForm ? "Close" : "Add sender"}
-          </button>
+          <div className="sender-header-actions">
+            <button className="secondary-action" onClick={startGoogleMailConnect}>
+              <Mail size={15} /> Connect Gmail
+            </button>
+            <button className="primary-action sender-add-button" onClick={() => setShowSenderForm((open) => !open)}>
+              {showSenderForm ? "Close" : "Add sender"}
+            </button>
+          </div>
         </div>
 
         <div className="sender-section-body">
           <p className="sender-provider-note">
-            On the hosted app, delivery uses Resend. Verify the sender address or its domain in your Resend account first. SMTP credentials are only needed when the backend uses SMTP delivery.
+            Connect Gmail to send from your own Google account without a custom domain. Google will ask you to approve the send-only permission. Existing Resend and SMTP senders remain available.
           </p>
 
           {showSenderForm && (
@@ -191,6 +213,7 @@ export default function SettingsPage() {
                 <div className="sender-row" key={sender.id}>
                   <div className="sender-avatar"><Mail size={16} /></div>
                   <div className="sender-row-copy"><strong>{sender.name}</strong><span>{sender.email}</span></div>
+                  <span className="sender-provider-badge">{sender.deliveryProvider === "GMAIL" ? "Gmail" : sender.deliveryProvider === "RESEND" ? "Resend" : "SMTP"}</span>
                   <span className={`sender-status ${sender.status.toLowerCase()}`}><CheckCircle2 size={13} />{sender.status === "ACTIVE" ? "Active" : sender.status === "PAUSED" ? "Paused" : "Disconnected"}</span>
                   {sender.status !== "DISCONNECTED" && <button className="disconnect-action" disabled={senderDisconnectMutation.isPending} onClick={() => senderDisconnectMutation.mutate(sender.id)}>Disconnect</button>}
                 </div>

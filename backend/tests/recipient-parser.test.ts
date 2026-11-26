@@ -57,6 +57,17 @@ describe("Recipient Parser", () => {
     expect(result.validCount).toBe(3);
   });
 
+  it("should normalize email key/value rows from TXT files", () => {
+    const result = parseRecipients(
+      "email=sensuvankar92@gmail.com",
+      "leads.txt",
+    );
+
+    expect(result.recipients).toEqual(["sensuvankar92@gmail.com"]);
+    expect(result.validCount).toBe(1);
+    expect(result.invalidCount).toBe(0);
+  });
+
   it("should normalize email addresses to lowercase", () => {
     const content = "RAHUL@EXAMPLE.COM";
 

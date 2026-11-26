@@ -87,7 +87,11 @@ export function parseRecipients(
   let duplicateCount = 0;
 
   for (const candidate of candidates) {
-    const email = candidate.trim().toLowerCase();
+    // Accept common plain-text key/value exports such as `email=user@example.com`.
+    const email = candidate
+      .trim()
+      .replace(/^email\s*[:=]\s*/i, "")
+      .toLowerCase();
 
     if (!isValidEmail(email)) {
       invalidCount++;

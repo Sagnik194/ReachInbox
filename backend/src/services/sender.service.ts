@@ -1,5 +1,5 @@
 
-import { Prisma, SenderStatus } from "@prisma/client";
+import { Prisma, SenderProvider, SenderStatus } from "@prisma/client";
 
 import { prisma } from "../config/database.js";
 import { env } from "../config/env.js";
@@ -9,6 +9,7 @@ import {
   verifySmtpConnection,
   type SmtpConfig,
 } from "./smtp.service.js";
+import { revokeGmailAccess } from "./gmail-api.service.js";
 
 export interface CreateSenderInput {
   name: string;
@@ -39,6 +40,7 @@ export interface SenderResponse {
   name: string;
   email: string;
   status: SenderStatus;
+  deliveryProvider: SenderProvider;
   smtpHost: string;
   smtpPort: number;
   smtpUsername: string;
@@ -57,6 +59,11 @@ function toSenderResponse(sender: SenderRecord): SenderResponse {
     name: sender.name,
     email: sender.email,
     status: sender.status,
+    deliveryProvider:
+      sender.deliveryProvider ??
+      (env.EMAIL_DELIVERY_PROVIDER === "resend"
+        ? SenderProvider.RESEND
+        : SenderProvider.SMTP),
     smtpHost: sender.smtpHost,
     smtpPort: sender.smtpPort,
     smtpUsername: sender.smtpUsername,
@@ -136,12 +143,18 @@ export async function createSender(
         userId,
         name: input.name.trim(),
         email,
+        deliveryProvider:
+          env.EMAIL_DELIVERY_PROVIDER === "resend"
+            ? SenderProvider.RESEND
+            : SenderProvider.SMTP,
         // Resend is used on hosted deployments, so these compatibility
         // columns are populated without collecting unused SMTP credentials.
         smtpHost: input.smtpHost?.trim() ?? "resend.invalid",
         smtpPort: input.smtpPort ?? 465,
         smtpUsername: input.smtpUsername?.trim() ?? email,
         encryptedSmtpPassword: encryptSecret(input.smtpPassword ?? "resend-managed"),
+        googleAccountId: null,
+        encryptedGoogleRefreshToken: null,
         useTls: input.useTls,
         minDelayMs: input.minDelayMs ?? 1000,
         hourlyLimit: input.hourlyLimit ?? 100,
@@ -293,8 +306,21 @@ export async function disconnectSender(
     where: { id: existingSender.id },
     data: {
       status: SenderStatus.DISCONNECTED,
+      ...(existingSender.deliveryProvider === SenderProvider.GMAIL && {
+        encryptedGoogleRefreshToken: null,
+      }),
     },
   });
+
+  if (
+    existingSender.deliveryProvider === SenderProvider.GMAIL &&
+    existingSender.encryptedGoogleRefreshToken
+  ) {
+    await revokeGmailAccess(
+      existingSender.id,
+      decryptSecret(existingSender.encryptedGoogleRefreshToken),
+    );
+  }
 
   return toSenderResponse(updatedSender);
 }

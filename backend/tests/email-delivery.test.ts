@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   deliveryAttemptCreate: vi.fn(),
   transaction: vi.fn(),
   sendSmtpEmail: vi.fn(),
+  sendGmailApiEmail: vi.fn(),
   decryptSecret: vi.fn(),
   reserveSenderSlot: vi.fn(),
   notifySlackHourlyLimitReached: vi.fn(),
@@ -57,6 +58,11 @@ vi.mock("../src/services/smtp.service.js", async (importOriginal) => {
     sendSmtpEmail: mocks.sendSmtpEmail,
   };
 });
+
+vi.mock("../src/services/gmail-api.service.js", () => ({
+  sendGmailApiEmail: mocks.sendGmailApiEmail,
+  revokeGmailAccess: vi.fn(),
+}));
 
 import { processEmailDelivery } from "../src/services/email-delivery.service.js";
 import { SmtpDeliveryError } from "../src/services/smtp.service.js";
@@ -239,6 +245,39 @@ describe("Email delivery processor", () => {
         status: "SUCCESS",
         providerMessageId: "test-message-001",
       }),
+    });
+  });
+
+  it("sends Gmail-linked senders through the Gmail HTTPS API", async () => {
+    mocks.findUnique.mockResolvedValue({
+      ...createEmailRecord(),
+      campaign: {
+        sender: {
+          ...createEmailRecord().campaign.sender,
+          deliveryProvider: "GMAIL",
+          encryptedGoogleRefreshToken: "encrypted-refresh-token",
+        },
+      },
+    });
+    mocks.sendGmailApiEmail.mockResolvedValue({
+      messageId: "gmail-message-001",
+      accepted: [RECIPIENT],
+      rejected: [],
+      previewUrl: null,
+    });
+
+    await expect(processEmailDelivery(createJob())).resolves.toBeUndefined();
+
+    expect(mocks.decryptSecret).toHaveBeenCalledWith("encrypted-refresh-token");
+    expect(mocks.sendGmailApiEmail).toHaveBeenCalledWith(
+      "test-sender-001",
+      "decrypted-password",
+      expect.objectContaining({ to: RECIPIENT }),
+    );
+    expect(mocks.sendSmtpEmail).not.toHaveBeenCalled();
+    expect(getFinalStatus()).toBe("SENT");
+    expect(mocks.deliveryAttemptCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({ providerMessageId: "gmail-message-001" }),
     });
   });
 

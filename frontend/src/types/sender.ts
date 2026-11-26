@@ -1,10 +1,12 @@
 export type SenderStatus = "ACTIVE" | "PAUSED" | "DISCONNECTED";
+export type SenderProvider = "SMTP" | "RESEND" | "GMAIL";
 
 export interface Sender {
   id: string;
   name: string;
   email: string;
   status: SenderStatus;
+  deliveryProvider: SenderProvider;
   smtpHost: string;
   smtpPort: number;
   smtpUsername: string;

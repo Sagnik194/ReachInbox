@@ -4,14 +4,16 @@
 
 The repository includes a Render Blueprint at [`render.yaml`](render.yaml) for a free static frontend and API service. The API starts both Express and the BullMQ email worker in one process because Render's free plan does not include a separate background worker. When the free API sleeps after 15 minutes of inactivity, scheduled jobs pause until a request wakes it.
 
-The Blueprint selects `EMAIL_DELIVERY_PROVIDER=resend`, since Render Free blocks outbound SMTP. Create a Resend API key and verify each sender address/domain in Resend before sending. SMTP remains the default provider for local development. The Resend mode still requires the sender model's SMTP fields for compatibility, but it does not connect to those SMTP servers.
+The Blueprint selects `EMAIL_DELIVERY_PROVIDER=resend`, since Render Free blocks outbound SMTP. Existing Resend senders continue to use the Resend HTTPS API. Users can also connect a Gmail account from **Settings → Connect Gmail**; those senders use Gmail's HTTPS API and do not require a custom domain or SMTP access. Gmail OAuth tokens are encrypted with `SMTP_ENCRYPTION_KEY`.
 
 To deploy:
 
 1. In Render, choose **New → Blueprint** and connect this GitHub repository.
 2. Enter the required secrets when Render prompts: `DATABASE_URL`, Google OAuth client values, Slack OAuth values, Elasticsearch URL/API key, Redis connection values, Resend API key, and a 64-character hexadecimal `SMTP_ENCRYPTION_KEY`.
-3. In Google OAuth settings, add `https://reachinbox-api.onrender.com/api/v1/auth/google/callback` as an authorized redirect URI. In Slack app settings, add `https://reachinbox-api.onrender.com/api/v1/slack/callback` as a redirect URL.
+3. In Google Cloud, enable the Gmail API, add the `gmail.send` OAuth scope, and add both redirect URIs: `https://reachinbox-api-2k7h.onrender.com/api/v1/auth/google/callback` and `https://reachinbox-api-2k7h.onrender.com/api/v1/auth/google/gmail/callback`. In Slack app settings, add `https://reachinbox-api-2k7h.onrender.com/api/v1/slack/callback` as a redirect URL.
 4. Deploy the Blueprint. The API runs Prisma migrations at startup, serves `/health`, and the static site uses the API URL declared in `render.yaml`.
+
+For Google OAuth consent in **Testing** mode, add each reviewer who needs to connect Gmail as a test user. `gmail.send` is a sensitive Google scope; broader public use requires Google's OAuth verification. After deployment, sign in, open **Settings**, click **Connect Gmail**, approve the send permission, and choose the new Gmail sender when composing a campaign.
 
 Keep all secret values in Render's environment settings; do not commit `.env` files. The free API may take about a minute to wake after idle time and is intended for demos, not reliable always-on scheduled delivery.
 

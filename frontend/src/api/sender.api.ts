@@ -40,3 +40,8 @@ export async function disconnectSender(senderId: string): Promise<Sender> {
   const response = await apiClient.delete<SenderResponse>(`/senders/${senderId}`);
   return response.data.data.sender;
 }
+
+export function startGoogleMailConnect(): void {
+  const baseUrl = import.meta.env.VITE_API_BASE_URL;
+  window.location.assign(`${baseUrl}/auth/google/gmail/connect`);
+}
